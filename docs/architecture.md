@@ -28,22 +28,39 @@ OctoFit Tracker is a three-tier application for a school fitness program. The st
 
 ## Implementation decisions
 
-Record your plan here before editing code.
+- Presentation tier decision: Keep React routes and page components focused on rendering API results and user interactions. Add one shared API client for relative `/api` requests, and let Vite keep the Express API private from the browser. Pages must provide pending `role="status"` content, meaningful empty states, and `role="alert"` content for non-success responses.
+- Logic tier decision: Implement Express routes and small service functions in `octofit-tracker/backend/src` only where they separate validation or aggregation from HTTP handling. Routes must preserve the existing `/api/*` contract and return deliberate 4xx responses for invalid IDs or missing resources instead of allowing Mongoose cast errors to become 500 responses.
+- Data tier decision: Complete the Mongoose `User`, `Team`, `Activity`, and `Workout` schemas and seed logic in `octofit-tracker/backend/src/models` and `src/scripts/seed.ts`. Required fields, defaults, references, and seed behavior must satisfy the data contract before API work proceeds.
+- Activity tracking approach: Validate `type`, `minutes`, and both object IDs before creating an activity. Confirm that `userId` and `teamId` are well-formed and exist, then store a reference activity with computed positive `points` and an `occurredAt` date. Expose list and create responses in `{ activities: [...] }` and `{ activity: {...} }` shapes.
+- Team management approach: Require `name` and `mascot`; default `members` to an empty array and preserve submitted `name`, `mascot`, and member IDs. Return team collections in `{ teams: [...] }` and reject missing names with `400`.
+- Leaderboard approach: Aggregate activity `points` by team, sort descending, and add a 1-based `rank`. Return only `teamName`, `totalPoints`, and `rank` entries through `{ leaderboard: [...] }`.
+- Workout suggestions approach: Look up a user by the URL email, derive or match the first suggestion to the user's fitness goal or recent activity type, and include a reason that explains the match. Seed at least the `Intervals`/`endurance` and `Strength Circuit`/`strength` fixtures needed by the contract. Return a 4xx response for unknown emails.
 
-- Presentation tier decision:
-- Logic tier decision:
-- Data tier decision:
-- Activity tracking approach:
-- Team management approach:
-- Leaderboard approach:
-- Workout suggestions approach:
+The implementation should remain vertical only within each tier boundary: make the data contract pass first, then the API contract, then the presentation contract. This is the smallest safe order because each tier uses the previous tier's stable shapes and behavior.
 
 ## Test plan
 
-Record the commands you run and what each failure means.
+Run the smallest relevant suite after each implementation step, and move to the next tier only after it passes.
 
-- Data-tier command: `npm run test:data --prefix octofit-tracker/backend`
-- API command: `npm run test:api --prefix octofit-tracker/backend`
-- Frontend command: `npm test --prefix octofit-tracker/frontend`
-- Backend build command: `npm run build --prefix octofit-tracker/backend`
-- Frontend build command: `npm run build --prefix octofit-tracker/frontend`
+1. **Data tier**
+   - Command: `npm run test:data --prefix octofit-tracker/backend`
+   - Acceptance: 5 data-contract tests pass. This verifies required `User`, `Team`, `Activity`, and `Workout` fields, team members, and idempotent representative seed data that preserves unrelated fixtures.
+   - Current baseline: 1 passed, 4 failed. Failures cover missing user identity/goal validation, team name/mascot validation and members, activity references/type/minutes/points/dates, and workout focus/duration/difficulty.
+
+2. **API tier**
+   - Command: `npm run test:api --prefix octofit-tracker/backend`
+   - Acceptance: 4 API-contract tests pass. This verifies activity validation and creation/listing, team validation and member exposure, descending leaderboard totals with ranks, and goal/activity-matched workout suggestions plus unknown-email handling.
+   - Current baseline: 0 passed, 4 failed. Failures include placeholder `501` responses for activity/team writes, an empty leaderboard, and incorrect workout recommendations.
+
+3. **Presentation tier**
+   - Command: `npm test --prefix octofit-tracker/frontend -- --run`
+   - Acceptance: 15 presentation-contract tests pass. This verifies API data for activities, teams, leaderboard, and workouts; a Mona workout-suggestion request; loading announcements; meaningful empty states; and accessible API error alerts.
+   - Current baseline: 0 passed, 15 failed. The placeholder UI does not render API data or the required loading, empty, and error states.
+
+4. **Backend build**
+   - Command: `npm run build --prefix octofit-tracker/backend`
+   - Acceptance: TypeScript compilation succeeds after the data and API contracts pass.
+
+5. **Frontend build**
+   - Command: `npm run build --prefix octofit-tracker/frontend`
+   - Acceptance: The React/Vite application compiles after the presentation contract passes.
