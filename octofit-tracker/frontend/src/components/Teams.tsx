@@ -11,9 +11,20 @@ export default function Teams() {
       load={loadTeams}
       responseKey="teams"
       emptyText="No teams found."
-      renderItem={(team) => (
-        <p>{String(team.name)} - {Array.isArray(team.members) ? team.members.join(', ') : ''}</p>
-      )}
+      renderItem={(team) => {
+        const members = Array.isArray(team.members) ? team.members : [];
+        const memberNames = Array.isArray(team.memberDetails)
+          ? team.memberDetails.flatMap((member) => {
+              if (typeof member !== 'object' || member === null || !('name' in member)) return [];
+              return [String(member.name)];
+            })
+          : [];
+        const memberSummary = memberNames.length > 0
+          ? `Members: ${memberNames.join(', ')}`
+          : members.length > 0 ? 'Member names unavailable' : 'No members';
+
+        return <p>{String(team.name)} - {memberSummary}</p>;
+      }}
     />
   );
 }
